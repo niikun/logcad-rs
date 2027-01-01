@@ -12,10 +12,17 @@ impl Point3 {
     pub fn new(x: f64, y: f64, z: f64) -> Self {
         Point3 { x, y, z }
     }
-
+    /// pointとpointの距離を測る
     pub fn distance(&self, other: &Self) -> f64 {
         ((self.x - other.x).powi(2) + (self.y - other.y).powi(2) + (self.z - other.z).powi(2))
             .sqrt()
+    }
+    /// Point3とPoint3の中間のPoint3を出す
+    pub fn get_midpoint(&self, other: &Self) -> Self {
+        let x = (self.x + other.x) / 2.0;
+        let y = (self.y + other.y) / 2.0;
+        let z = (self.z + other.z) / 2.0;
+        Point3::new(x, y, z)
     }
 }
 
@@ -45,5 +52,12 @@ mod test {
         let distance_2 = point_a.distance(&point_c);
         assert_eq!(distance_1, 5.0);
         assert_eq!(distance_2, 5.0);
+    }
+    #[test]
+    fn test_get_midpoint() {
+        let p1 = Point3::new(-1., -1., -1.);
+        let p2 = Point3::new(1., 1., 1.);
+        let p3 = p1.get_midpoint(&p2);
+        assert_eq!(p3, Point3::new(0.0, 0.0, 0.0));
     }
 }
