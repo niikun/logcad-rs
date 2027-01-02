@@ -8,6 +8,8 @@ pub enum FitError {
     Collinear,
     /// The three points have different z coordinates
     DifferentZ,
+    /// The points must be at least 3
+    LessPoints,
 }
 
 impl fmt::Display for FitError {
@@ -15,6 +17,7 @@ impl fmt::Display for FitError {
         match self {
             FitError::Collinear => write!(f, "three points lie on a straight line"),
             FitError::DifferentZ => write!(f, "the three points have different z coordinates"),
+            FitError::LessPoints => write!(f, "points must be at least 3"),
         }
     }
 }
@@ -73,7 +76,7 @@ pub fn get_center(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f
 }
 
 /// Returns the circle passing through three points with the same z coordinate.
-pub fn get_circle(a: Point3, b: Point3, c: Point3) -> Result<Circle, FitError> {
+pub fn get_circle_from_three_points(a: Point3, b: Point3, c: Point3) -> Result<Circle, FitError> {
     if a.z != b.z || a.z != c.z {
         return Err(FitError::DifferentZ);
     }
@@ -81,6 +84,36 @@ pub fn get_circle(a: Point3, b: Point3, c: Point3) -> Result<Circle, FitError> {
     let center_point3 = Point3::new(center.0, center.1, a.z);
     let radius = a.distance(&center_point3);
     Ok(Circle::new(center_point3, radius))
+}
+/// Returns the circle with the smallest mean squared error
+/// among all circles passing through three of the points.
+pub fn get_circle(points: &[Point3]) -> Result<Circle, FitError> {
+    if points.len() < 3 {
+        return Err(FitError::LessPoints);
+    }
+    if points.iter().any(|p| p.z != points[0].z) {
+        return Err(FitError::DifferentZ);
+    }
+    let mut min_mse = f64::INFINITY;
+    let mut circle = Circle::new(Point3::new(0.0, 0.0, 0.0), 0.0);
+    for i in 0..points.len() - 2 {
+        for j in i + 1..points.len() - 1 {
+            for k in j + 1..points.len() {
+                let current = get_circle_from_three_points(points[i], points[j], points[k]);
+                if let Ok(current_circle) = current {
+                    let current_mse = current_circle.mean_squared_error(points);
+                    if min_mse > current_mse {
+                        circle = current_circle;
+                        min_mse = current_mse;
+                    }
+                }
+            }
+        }
+    }
+    if min_mse.is_infinite() {
+        return Err(FitError::Collinear);
+    }
+    Ok(circle)
 }
 
 #[cfg(test)]
@@ -109,15 +142,15 @@ mod test {
     }
 
     #[test]
-    fn test_get_circle() {
+    fn test_get_circle_from_three_points() {
         let a = Point3::new(-2.0, 6.0, 0.0);
         let b = Point3::new(1.0, 7.0, 0.0);
         let c = Point3::new(4.0, 6.0, 0.0);
         let d = Point3::new(4.0, 6.0, 0.1);
         let e = Point3::new(1.0, 6.0, 0.0);
-        let circle1 = get_circle(a, b, c).unwrap();
-        let circle2 = get_circle(a, b, d);
-        let circle3 = get_circle(a, e, c);
+        let circle1 = get_circle_from_three_points(a, b, c).unwrap();
+        let circle2 = get_circle_from_three_points(a, b, d);
+        let circle3 = get_circle_from_three_points(a, e, c);
         assert_eq!(circle1, Circle::new(Point3::new(1.0, 2.0, 0.0), 5.0));
         assert_eq!(circle2, Err(FitError::DifferentZ));
         assert_eq!(circle3, Err(FitError::Collinear));
@@ -146,5 +179,40 @@ mod test {
         assert_abs_diff_eq!(circle.mean_squared_error(&points1), 0.01, epsilon = 1e-8);
         assert_abs_diff_eq!(circle.mean_squared_error(&points2), 1.00, epsilon = 1e-8);
         assert_abs_diff_eq!(circle.mean_squared_error(&points3), 0.0, epsilon = 1e-8);
+    }
+
+    #[test]
+    fn test_get_circle() {
+        let points1 = [
+            Point3::new(5.1, 0.0, 0.0),
+            Point3::new(0.0, 5.0, 0.0),
+            Point3::new(-5.1, 0.0, 0.0),
+            Point3::new(0.0, -4.9, 0.0),
+            Point3::new(4.9, 0.0, 0.0),
+            Point3::new(0.0, 5.1, 0.0),
+            Point3::new(5.0, 0.0, 0.0),
+            Point3::new(-4.0, 3.0, 0.0),
+            Point3::new(3.0, 4.1, 0.0),
+        ];
+        let points2 = [Point3::new(6.1, 0.0, 0.0), Point3::new(0.0, 4.9, 0.0)];
+        let line = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(2.0, 2.0, 0.0),
+        ];
+
+        let different_z = [
+            Point3::new(5.0, 0.0, 0.0),
+            Point3::new(0.0, 5.0, 1.0),
+            Point3::new(-5.0, 0.0, 2.0),
+        ];
+        let circle1 = get_circle(&points1).unwrap();
+        let circle2 = get_circle(&points2);
+        assert_abs_diff_eq!(circle1.center.x, 0.0, epsilon = 1e-1);
+        assert_abs_diff_eq!(circle1.center.y, 0.0, epsilon = 1e-1);
+        assert_abs_diff_eq!(circle1.radius, 5.0, epsilon = 1e-1);
+        assert_eq!(circle2, Err(FitError::LessPoints));
+        assert_eq!(get_circle(&line), Err(FitError::Collinear));
+        assert_eq!(get_circle(&different_z), Err(FitError::DifferentZ));
     }
 }
