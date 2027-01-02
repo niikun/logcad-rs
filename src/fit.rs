@@ -116,6 +116,43 @@ pub fn get_circle(points: &[Point3]) -> Result<Circle, FitError> {
     Ok(circle)
 }
 
+/// Returns the circle fitted to the points by algebraic least squares.
+pub fn fit_circle(points: &[Point3]) -> Result<Circle, FitError> {
+    if points.len() < 3 {
+        return Err(FitError::LessPoints);
+    }
+    if points.iter().any(|p| p.z != points[0].z) {
+        return Err(FitError::DifferentZ);
+    }
+    let mut sx = 0.0;
+    let mut sy = 0.0;
+    points.iter().for_each(|p| {
+        sx += p.x;
+        sy += p.y;
+    });
+    let mx = sx / points.len() as f64;
+    let my = sy / points.len() as f64;
+    let mut suu = 0.0; // sum (u * u)
+    let mut svv = 0.0; // sum (v * v)
+    let mut suv = 0.0; // sum (u * v)
+    let mut su = 0.0; // sum(u * (u * u + v * v))
+    let mut sv = 0.0; // sum(v * (u * u + v * v))
+    for point in points {
+        let u = point.x - mx;
+        let v = point.y - my;
+        suu += u * u;
+        svv += v * v;
+        suv += u * v;
+        su += u * (u * u + v * v);
+        sv += v * (u * u + v * v);
+    }
+    let (a, b) =
+        solve_2x2(2.0 * suu, 2.0 * suv, su, 2.0 * suv, 2.0 * svv, sv).ok_or(FitError::Collinear)?;
+    let center = Point3::new(a + mx, b + my, points[0].z);
+    let radius = (a.powi(2) + b.powi(2) + (suu + svv) / points.len() as f64).sqrt();
+    Ok(Circle::new(center, radius))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -214,5 +251,40 @@ mod test {
         assert_eq!(circle2, Err(FitError::LessPoints));
         assert_eq!(get_circle(&line), Err(FitError::Collinear));
         assert_eq!(get_circle(&different_z), Err(FitError::DifferentZ));
+    }
+
+    #[test]
+    fn test_fit_circle() {
+        let points1 = [
+            Point3::new(5.1, 0.0, 0.0),
+            Point3::new(0.0, 5.0, 0.0),
+            Point3::new(-5.1, 0.0, 0.0),
+            Point3::new(0.0, -4.9, 0.0),
+            Point3::new(4.9, 0.0, 0.0),
+            Point3::new(0.0, 5.1, 0.0),
+            Point3::new(5.0, 0.0, 0.0),
+            Point3::new(-4.0, 3.0, 0.0),
+            Point3::new(3.0, 4.1, 0.0),
+        ];
+        let points2 = [Point3::new(6.1, 0.0, 0.0), Point3::new(0.0, 4.9, 0.0)];
+        let line = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(2.0, 2.0, 0.0),
+        ];
+
+        let different_z = [
+            Point3::new(5.0, 0.0, 0.0),
+            Point3::new(0.0, 5.0, 1.0),
+            Point3::new(-5.0, 0.0, 2.0),
+        ];
+        let circle1 = fit_circle(&points1).unwrap();
+        let circle2 = fit_circle(&points2);
+        assert_abs_diff_eq!(circle1.center.x, 0.0, epsilon = 1e-1);
+        assert_abs_diff_eq!(circle1.center.y, 0.0, epsilon = 1e-1);
+        assert_abs_diff_eq!(circle1.radius, 5.0, epsilon = 1e-1);
+        assert_eq!(circle2, Err(FitError::LessPoints));
+        assert_eq!(fit_circle(&line), Err(FitError::Collinear));
+        assert_eq!(fit_circle(&different_z), Err(FitError::DifferentZ));
     }
 }
