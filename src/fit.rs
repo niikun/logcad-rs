@@ -28,8 +28,17 @@ pub struct Circle {
 }
 
 impl Circle {
-    fn new(center: Point3, radius: f64) -> Self {
+    /// Returns Circle with the given center and radius
+    pub fn new(center: Point3, radius: f64) -> Self {
         Circle { center, radius }
+    }
+    /// Returns the mean squared error between the circle and the points.
+    pub fn mean_squared_error(&self, points: &[Point3]) -> f64 {
+        points
+            .iter()
+            .map(|p| (self.center.distance(p) - self.radius).powi(2))
+            .sum::<f64>()
+            / points.len() as f64
     }
 }
 
@@ -77,6 +86,7 @@ pub fn get_circle(a: Point3, b: Point3, c: Point3) -> Result<Circle, FitError> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use approx::assert_abs_diff_eq;
     #[test]
     fn test_solve_2x2() {
         let a1 = 6.0;
@@ -111,5 +121,30 @@ mod test {
         assert_eq!(circle1, Circle::new(Point3::new(1.0, 2.0, 0.0), 5.0));
         assert_eq!(circle2, Err(FitError::DifferentZ));
         assert_eq!(circle3, Err(FitError::Collinear));
+    }
+    #[test]
+    fn test_mean_squared_error() {
+        let circle = Circle::new(Point3::new(0., 0., 0.), 5.0);
+        let points1 = [
+            Point3::new(5.1, 0.0, 0.0),
+            Point3::new(0.0, 4.9, 0.0),
+            Point3::new(-5.1, 0.0, 0.0),
+            Point3::new(0.0, -4.9, 0.0),
+        ];
+        let points2 = vec![
+            Point3::new(4.0, 0.0, 0.0),
+            Point3::new(0.0, 6.0, 0.0),
+            Point3::new(-6.0, 0.0, 0.0),
+            Point3::new(0.0, -4.0, 0.0),
+        ];
+        let points3 = vec![
+            Point3::new(4.0, 3.0, 0.0),
+            Point3::new(-4.0, -3.0, 0.0),
+            Point3::new(3.0, 4.0, 0.0),
+            Point3::new(-3.0, 4.0, 0.0),
+        ];
+        assert_abs_diff_eq!(circle.mean_squared_error(&points1), 0.01, epsilon = 1e-8);
+        assert_abs_diff_eq!(circle.mean_squared_error(&points2), 1.00, epsilon = 1e-8);
+        assert_abs_diff_eq!(circle.mean_squared_error(&points3), 0.0, epsilon = 1e-8);
     }
 }
