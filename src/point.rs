@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// ３次元の点。単位はmm
+/// A point in 3D space. Units are millimeters.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point3 {
     pub x: f64,
@@ -12,12 +12,12 @@ impl Point3 {
     pub fn new(x: f64, y: f64, z: f64) -> Self {
         Point3 { x, y, z }
     }
-    /// pointとpointの距離を測る
+    /// Returns the distance between two points.
     pub fn distance(&self, other: &Self) -> f64 {
         ((self.x - other.x).powi(2) + (self.y - other.y).powi(2) + (self.z - other.z).powi(2))
             .sqrt()
     }
-    /// Point3とPoint3の中間のPoint3を出す
+    /// Returns the midpoint of two points.
     pub fn get_midpoint(&self, other: &Self) -> Self {
         let x = (self.x + other.x) / 2.0;
         let y = (self.y + other.y) / 2.0;

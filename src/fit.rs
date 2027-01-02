@@ -1,6 +1,58 @@
 use crate::Point3;
 use std::error::Error;
+use std::fmt;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FitError {
+    /// The three points lie on a straight line
+    Collinear,
+    /// The three points have different z coordinates
+    DifferentZ,
+}
+
+impl fmt::Display for FitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FitError::Collinear => write!(f, "three points lie on a straight line"),
+            FitError::DifferentZ => write!(f, "the three points have different z coordinates"),
+        }
+    }
+}
+
+impl Error for FitError {}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Circle {
+    pub center: Point3,
+    pub radius: f64,
+}
+
+impl Circle {
+    fn new(center: Point3, radius: f64) -> Self {
+        Circle { center, radius }
+    }
+}
+
+impl fmt::Display for Circle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "center:{}, radius:{}", self.center, self.radius)
+    }
+}
+
+/// Solves `a1*x + b1*y = e` and `a2*x + b2*y = f`.
+/// Returns `None` if there is no unique solution.
+fn solve_2x2(a1: f64, b1: f64, e: f64, a2: f64, b2: f64, f: f64) -> Option<(f64, f64)> {
+    let det = a1 * b2 - a2 * b1;
+    if det == 0.0 {
+        None
+    } else {
+        let a = (e * b2 - f * b1) / det;
+        let b = (f * a1 - e * a2) / det;
+        Some((a, b))
+    }
+}
+
+/// Returns the center of the circle passing through three 2D points.
 pub fn get_center(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f64)> {
     let m1 = -2.0 * (a.0 - b.0);
     let n1 = -2.0 * (a.1 - b.1);
@@ -11,17 +63,15 @@ pub fn get_center(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f
     solve_2x2(m1, n1, e, m2, n2, f)
 }
 
-/// A·a + B·b = E, C·a + D·b = F を解き、(a, b) を返す。
-/// 解が1つに決まらないときは None。
-fn solve_2x2(a1: f64, b1: f64, e: f64, a2: f64, b2: f64, f: f64) -> Option<(f64, f64)> {
-    let det = a1 * b2 - a2 * b1;
-    if det == 0.0 {
-        None
-    } else {
-        let a = (e * b2 - f * b1) / det;
-        let b = (f * a1 - e * a2) / det;
-        Some((a, b))
+/// Returns the circle passing through three points with the same z coordinate.
+pub fn get_circle(a: Point3, b: Point3, c: Point3) -> Result<Circle, FitError> {
+    if a.z != b.z || a.z != c.z {
+        return Err(FitError::DifferentZ);
     }
+    let center = get_center((a.x, a.y), (b.x, b.y), (c.x, c.y)).ok_or(FitError::Collinear)?;
+    let center_point3 = Point3::new(center.0, center.1, a.z);
+    let radius = a.distance(&center_point3);
+    Ok(Circle::new(center_point3, radius))
 }
 
 #[cfg(test)]
@@ -46,5 +96,20 @@ mod test {
         let ans = get_center(a, b, c);
         assert_eq!(ans, Some((1.0, 2.0)));
         assert_eq!(get_center((0., 0.), (1., 1.), (2., 2.)), None);
+    }
+
+    #[test]
+    fn test_get_circle() {
+        let a = Point3::new(-2.0, 6.0, 0.0);
+        let b = Point3::new(1.0, 7.0, 0.0);
+        let c = Point3::new(4.0, 6.0, 0.0);
+        let d = Point3::new(4.0, 6.0, 0.1);
+        let e = Point3::new(1.0, 6.0, 0.0);
+        let circle1 = get_circle(a, b, c).unwrap();
+        let circle2 = get_circle(a, b, d);
+        let circle3 = get_circle(a, e, c);
+        assert_eq!(circle1, Circle::new(Point3::new(1.0, 2.0, 0.0), 5.0));
+        assert_eq!(circle2, Err(FitError::DifferentZ));
+        assert_eq!(circle3, Err(FitError::Collinear));
     }
 }

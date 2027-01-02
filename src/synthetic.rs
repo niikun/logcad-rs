@@ -12,16 +12,17 @@ pub enum ValueError {
 impl fmt::Display for ValueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ValueError::NalongError => write!(f, "n_along must be at least 2."),
-            ValueError::NaroundError => write!(f, "n_around must be at least 1."),
+            ValueError::NalongError => write!(f, "n_along must be at least 2"),
+            ValueError::NaroundError => write!(f, "n_around must be at least 1"),
         }
     }
 }
 
 impl Error for ValueError {}
 
-/// (x, y) = (0, 0)を中心とした点群を生成する。
-/// n_around: 1周の点数。
+/// Generates points on a circle centered at `(0, 0, z)`.
+///
+/// - `n_around`: number of points around the circle
 pub fn generate_circle(radius: f64, n_around: usize, z: f64) -> Result<Vec<Point3>, ValueError> {
     if n_around == 0 {
         return Err(ValueError::NaroundError);
@@ -36,8 +37,11 @@ pub fn generate_circle(radius: f64, n_around: usize, z: f64) -> Result<Vec<Point
     Ok(results)
 }
 
-/// (x, y) = (0, 0)を中心として、z = 0を底面とした円柱に沿った点群を生成する。
-/// n_around: 1周の点数、n_along: 長さ方向の段数（両端を含む）
+/// Generates points on the side surface of a cylinder along the z axis.
+/// The bottom is at `z = 0` and the top is at `z = length`.
+///
+/// - `n_around`: number of points around the circle
+/// - `n_along`: number of layers along the length, including both ends
 pub fn generate_cylinder(
     radius: f64,
     length: f64,
