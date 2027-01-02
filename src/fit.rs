@@ -146,6 +146,11 @@ pub fn fit_circle(points: &[Point3]) -> Result<Circle, FitError> {
         su += u * (u * u + v * v);
         sv += v * (u * u + v * v);
     }
+    let det = suu * svv - suv * suv;
+    let size = suu + svv;
+    if det < size.powi(2) * 1e-12 {
+        return Err(FitError::Collinear);
+    }
     let (a, b) =
         solve_2x2(2.0 * suu, 2.0 * suv, su, 2.0 * suv, 2.0 * svv, sv).ok_or(FitError::Collinear)?;
     let center = Point3::new(a + mx, b + my, points[0].z);
@@ -286,5 +291,26 @@ mod test {
         assert_eq!(circle2, Err(FitError::LessPoints));
         assert_eq!(fit_circle(&line), Err(FitError::Collinear));
         assert_eq!(fit_circle(&different_z), Err(FitError::DifferentZ));
+    }
+
+    #[test]
+    fn test_fit_circle_nearly_collinear() {
+        // y = 0.3x + 0.1
+        let line = [
+            Point3::new(0.0, 0.1, 0.0),
+            Point3::new(0.1, 0.13, 0.0),
+            Point3::new(0.2, 0.16, 0.0),
+        ];
+        assert_eq!(fit_circle(&line), Err(FitError::Collinear));
+    }
+
+    #[test]
+    fn test_fit_circle_small() {
+        let p1 = Point3::new(0.005, 0.0, 0.0);
+        let p2 = Point3::new(-0.005, 0.0, 0.0);
+        let p3 = Point3::new(0.0, 0.005, 0.0);
+        let p4 = Point3::new(0.0, -0.005, 0.0);
+        let circle1 = fit_circle(&[p1, p2, p3, p4]).unwrap();
+        assert_abs_diff_eq!(circle1.radius, 0.005, epsilon = 1e-8);
     }
 }
